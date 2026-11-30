@@ -1,0 +1,12 @@
+digraph usecase { rankdir=LR; bgcolor="white"; node [fontname="DejaVu Sans", fontsize=11]; edge [fontname="DejaVu Sans", fontsize=9, color="#54657a"];
+  emp [label="Employee", shape=box, style="rounded,filled", fillcolor="#DDF3E6"];
+  agt [label="Agent", shape=box, style="rounded,filled", fillcolor="#DDEEFA"];
+  mgr [label="Manager", shape=box, style="rounded,filled", fillcolor="#E6E6E6"];
+  node [shape=ellipse, style=filled, fillcolor="white", color="#14766B"];
+  a1 [label="Report an issue"]; a2 [label="Order from the catalog"]; a3 [label="Read knowledge, rate tickets"];
+  node [color="#032D42"];
+  b1 [label="Work incidents and SLAs"]; b2 [label="Problems and root cause"]; b3 [label="Plan and approve changes"]; b4 [label="Fulfil requests"]; b5 [label="Manage assets and articles"];
+  node [color="#F08A24"];
+  c1 [label="Dashboard"]; c2 [label="Reports"]; c3 [label="SLA targets and settings"];
+  emp -> a1; emp -> a2; emp -> a3; agt -> b1; agt -> b2; agt -> b3; agt -> b4; agt -> b5; mgr -> c1; mgr -> c2; mgr -> c3;
+}

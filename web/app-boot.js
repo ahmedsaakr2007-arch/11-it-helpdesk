@@ -1,0 +1,28 @@
+/* ServeDesk web app, last part: the router for the gate, the employee portal and the IT console. */
+(function () {
+  'use strict';
+  var SD = window.SD, shellMode = '';
+  function root() { return document.getElementById('root'); }
+  function parts() { return (location.hash || '').replace(/^#\/?/, '').split('/'); }
+  function route() {
+    var p = parts(), r = root();
+    if (p[0] === 'gate' || (!p[0] && !localStorage.getItem('sd_mode')) || !SD.user()) { shellMode = ''; SD.gate(r); return; }
+    if (!p[0]) { var m = localStorage.getItem('sd_mode'); location.hash = '#/' + (m === 'p' ? 'p/home' : m === 'm' ? 'a/dashboard' : 'a/workspace'); return; }
+    var mode = p[0] === 'a' ? 'a' : 'p';
+    if (shellMode !== mode) { shellMode = mode; if (mode === 'a') SD.shellA(r); else SD.shellP(r); }
+    var mount = document.getElementById('content');
+    if (!mount) return;
+    K.clear(mount); mount.classList.remove('enter'); void mount.offsetWidth; mount.classList.add('enter');
+    var table = mode === 'a' ? SD.A : SD.P, name = p[1] || (mode === 'a' ? 'workspace' : 'home');
+    var fn = table[name] || table[mode === 'a' ? 'workspace' : 'home'];
+    try { fn(mount); } catch (e) { K.fail(e); }
+    var cur = table[name] ? name : (mode === 'a' ? 'workspace' : 'home');
+    if (mode === 'a') SD.markA(cur); else SD.markP(cur);
+    window.scrollTo(0, 0);
+    if (window.I18N) I18N.apply();
+  }
+  window.addEventListener('hashchange', route);
+  K.refresh = route;
+  function start() { route(); if (window.I18N) I18N.apply(); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+})();

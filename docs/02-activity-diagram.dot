@@ -1,0 +1,5 @@
+digraph act { rankdir=TB; bgcolor="white"; node [fontname="DejaVu Sans", fontsize=11]; edge [fontname="DejaVu Sans", fontsize=9, color="#54657a"]; node [shape=box, style="rounded,filled", fillcolor="white", color="#14766B"];
+  subgraph cluster_u { label="Employee and agent"; style=filled; fillcolor="#F4F4F4"; a1 [label="Report an issue"]; a2 [label="Assign and work it"]; a3 [label="Resolve with code and notes"]; a4 [label="Rate the result"]; }
+  subgraph cluster_s { label="System"; style=filled; fillcolor="#DDF3E6"; b1 [label="H1-H3: priority and SLA clocks"]; b2 [label="H4-H6: clocks pause, stop"]; b3 [label="H7: code and notes needed"]; b4 [label="H9, H19: auto-close, one rating"]; }
+  a1 -> b1 -> a2 -> b2 -> a3 -> b3 -> a4 -> b4;
+}
