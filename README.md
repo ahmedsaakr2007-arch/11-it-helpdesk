@@ -1,4 +1,6 @@
+# ServeDesk
 
+IT helpdesk desktop app: incidents, problems and changes with SLA clocks and approvals, a service catalog and requests, a knowledge base, assets and on-call rotas.
 
 ---
 
