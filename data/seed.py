@@ -46,6 +46,16 @@ TITLES = {
     "Calendar": ["Meeting invites show wrong time zone", "Cannot see colleague's calendar"],
 }
 RES_CODES = ["Fixed by agent", "Restarted service", "Replaced hardware", "User training", "Password reset", "Configuration change", "Workaround given", "Vendor fix", "Cannot reproduce"]
+
+# The seed is written in the old six-state vocabulary; this is where it lands.
+SEED_STATE = {
+    "new": ("new", ""),
+    "in_progress": ("open", "in_progress"),
+    "on_hold": ("pending", "on_hold"),
+    "resolved": ("solved", "resolved"),
+    "closed": ("solved", "closed"),
+    "canceled": ("solved", "canceled"),
+}
 CHANNELS = ["portal", "portal", "portal", "email", "phone", "chat", "walk-up"]
 NOTES = ["Called the user and confirmed the symptom.", "Checked the logs, nothing unusual yet.", "Asked the user to restart and test again.", "Remote session started, looking at the settings.", "Escalated to the second line.", "Waiting for a part to arrive.", "Tested on another device, same result.", "Applied the standard fix from the knowledge base."]
 
@@ -268,7 +278,7 @@ def seed(path: str) -> None:
         elif state == "in_progress" or (state == "on_hold"):
             first = core.stamp(P(opened) + timedelta(minutes=min(resp_min * 0.6, opened_ago_min * 0.5))) if P(opened) else ""
         iid = db.insert("incidents", {"number": f"INC{n:07d}", "short": title, "description": f"{title}. Reported by {db.value('SELECT name FROM users WHERE id = ?', [caller], '')} from {db.value('SELECT location FROM users WHERE id = ?', [caller], '')}.", "caller_id": caller, "category_id": cat_id[cname], "asset_id": asset_id, "channel": rnd.choice(CHANNELS),
-                                      "impact": impact, "urgency": urgency, "priority": pr, "state": state, "hold_reason": hold, "group_id": group, "assignee_id": assignee, "problem_id": pid, "major": 1 if pr == 1 else 0, "opened": opened,
+                                      "impact": impact, "urgency": urgency, "priority": pr, "state": SEED_STATE[state][0], "stage": SEED_STATE[state][1], "hold_reason": hold, "group_id": group, "assignee_id": assignee, "problem_id": pid, "major": 1 if pr == 1 else 0, "opened": opened,
                                       "first_response": first, "resolved": resolved_at, "closed": closed_at, "resolution_code": rcode, "resolution_notes": rnotes, "reopen_count": reopen})
         # clocks
         for kind, target in (("response", resp_min), ("resolution", res_min)):
@@ -288,7 +298,7 @@ def seed(path: str) -> None:
             if rnd.random() < 0.6:
                 db.insert("incident_updates", {"incident_id": iid, "author_id": assignee, "kind": "comment", "body": "Hello, I am looking at this now. I will update you soon.", "created": first or opened})
         if resolved_at:
-            db.insert("incident_updates", {"incident_id": iid, "author_id": assignee or agents[0], "kind": "system", "body": f"State changed to resolved: {rnotes}", "created": resolved_at})
+            db.insert("incident_updates", {"incident_id": iid, "author_id": assignee or agents[0], "kind": "system", "body": f"State changed to solved: {rnotes}", "created": resolved_at})
             if rnd.random() < 0.55:
                 score = rnd.choices([5, 4, 3, 2, 1], [9, 5, 2, 1, 1])[0]
                 db.insert("surveys", {"incident_id": iid, "user_id": caller, "score": score, "comment": rnd.choice(["Fast and friendly", "Fixed, thanks", "Took a while", "Great help", "Had to ask twice", ""]), "created": resolved_at})
@@ -321,7 +331,7 @@ def seed(path: str) -> None:
         cid = add_incident(n, rnd.randint(5, 45), "in_progress", cname="VPN")
         db.update("incidents", cid, {"parent_id": major1})
         n += 1
-    for iid in db.rows("SELECT id FROM incidents WHERE state IN ('closed') AND reopen_count = 0 LIMIT 1"):
+    for iid in db.rows("SELECT id FROM incidents WHERE state = 'solved' AND stage = 'closed' AND reopen_count = 0 LIMIT 1"):
         pass
 
     # ---------------------------------------------------------------- catalog and requests
@@ -363,6 +373,20 @@ def seed(path: str) -> None:
             for ap in (mgr1, mgr2, admin)[: core.approvals_needed(kind, risk) + (1 if state == "authorize" else 0)]:
                 a_state = "requested" if state == "authorize" and ap == (mgr1, mgr2, admin)[1] else "approved"
                 db.insert("approvals", {"subject": "change", "subject_id": cid, "approver_id": ap, "state": a_state, "comment": "", "created": day(abs(off) + 3), "decided": day(abs(off) + 2) if a_state == "approved" else ""})
+
+    # ---------------------------------------------------------------- canned replies
+    canned = [
+        ("Password reset sent", "I have sent a password reset link to your work email. It expires in 30 minutes. If it does not arrive, check the junk folder and reply here."),
+        ("Need more detail", "Thanks for reporting this. Could you tell me what you were doing when it happened, and the exact message you saw? A screenshot of the screen helps."),
+        ("VPN: reconnect steps", "Please sign out of the VPN client, quit it completely, then sign in again. If it still fails, tell me the error code you see."),
+        ("Printer: add it again", "I have removed the printer from your machine. Restart, then add it again from the print server with the same queue name."),
+        ("Access granted", "Access has been granted. Sign out and back in for the new permissions to apply."),
+        ("Equipment request approved, awaiting stock", "Your request is approved. We are waiting for stock and you will get an email when it is ready to collect at the IT desk."),
+        ("Planned work, tracked as a change", "This is planned work and is being tracked as a change. I will update this ticket when the window closes."),
+        ("Resolved, reopening window", "This should be working now, so I am marking it resolved. Reply within three days if it comes back and I will reopen it."),
+    ]
+    for title, body in canned:
+        db.insert("canned_replies", {"title": title, "body": body, "category": "General"})
 
     # ---------------------------------------------------------------- notifications and activity
     for uid in (admin, mgr1, mgr2, *agents[:4]):

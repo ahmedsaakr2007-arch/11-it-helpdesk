@@ -84,7 +84,7 @@
     var rows = [];
     function draw() {
       K.clear(holder);
-      var list = rows.filter(function (i) { return tab === 'all' || (tab === 'open' ? ['new', 'in_progress', 'on_hold'].indexOf(i.state) >= 0 : ['resolved', 'closed', 'canceled'].indexOf(i.state) >= 0); });
+      var list = rows.filter(function (i) { return tab === 'all' || (tab === 'open' ? ['new', 'open', 'pending'].indexOf(i.state) >= 0 : ['resolved', 'closed', 'canceled'].indexOf(i.state) >= 0); });
       holder.appendChild(K.table({cols: [{key: 'number', label: T('Number')}, {key: 'short', label: T('Short description')}, {key: 'priority', label: T('Priority'), render: function (r) { return SD.prio(r.priority); }}, {key: 'state', label: T('State'), render: function (r) { return SD.state(r.state); }}, {key: 'assignee', label: T('Assigned to'), render: function (r) { return r.assignee || '-'; }}, {key: 'opened', label: T('Opened'), render: function (r) { return SD.ago(r.opened); }}], rows: list, search: true, pageSize: 12, onRow: function (r) { SD.go('p/ticket/' + r.id); }, empty: T('No tickets here.')}));
     }
     SD.get('my/incidents').then(function (r) { rows = r; draw(); }).catch(K.fail);
@@ -98,23 +98,23 @@
       var stream = h('div', {class: 'stream'});
       i.updates.filter(function (u) { return u.kind !== 'system' || true; }).forEach(function (u) { stream.appendChild(h('div', {class: 'su ' + u.kind}, K.avatar(u.author, 30), h('div', null, h('div', {class: 'su-top'}, h('b', null, u.kind === 'system' ? T('System') : u.author), h('small', null, SD.stamp(u.created))), h('p', null, u.body)))); });
       var box = h('textarea', {rows: 3, placeholder: T('Write a reply')});
-      var canReply = ['closed', 'canceled'].indexOf(i.state) < 0;
+      var canReply = !(i.state === 'solved' && ['closed', 'canceled'].indexOf(i.stage) >= 0);
       var main = h('div');
       main.appendChild(K.card(T('Conversation'), h('div', null, canReply ? h('div', {class: 'reply'}, box, K.btn(T('Send'), 'primary', function () { SD.post('incident/comment', {id: i.id, body: box.value, kind: 'comment'}).then(function () { SD.done(T('Sent')); }).catch(K.fail); })) : null, stream)));
       var side = h('div');
       var info = h('div', {class: 'kv'}, [[T('Opened'), SD.stamp(i.opened)], [T('Category'), i.category || '-'], [T('Assigned to'), i.assignee || T('Waiting for an agent')], [T('Team'), i.group_name || '-'], [T('Asset'), i.asset || '-']].map(function (kv) { return h('div', null, h('small', null, kv[0]), h('b', null, kv[1])); }));
       side.appendChild(K.card(T('Details'), info));
       var res = i.clocks.filter(function (c) { return c.kind === 'resolution'; })[0];
-      if (res && ['resolved', 'closed', 'canceled'].indexOf(i.state) < 0) side.appendChild(K.card(T('Target'), h('p', {class: 'muted'}, T('We aim to fix it by') + ' ' + SD.stamp(new Date(new Date(i.opened.replace(' ', 'T')).getTime() + res.target_minutes * 60000).toISOString())), SD.slaBar(res)));
-      if (i.state === 'resolved' || i.state === 'closed') {
-        side.appendChild(K.card(T('Resolution'), h('p', null, i.resolution_notes), i.state === 'resolved' ? h('div', {class: 'btnrow'}, K.btn(T('It is fixed, close it'), 'primary', function () { SD.post('incident/state', {id: i.id, state: 'closed'}).then(function () { SD.done(T('Closed')); }).catch(K.fail); }), K.btn(T('Not fixed, reopen'), 'ghost', function () { SD.post('incident/state', {id: i.id, state: 'in_progress', note: 'Reopened by the caller'}).then(function () { SD.done(T('Reopened')); }).catch(K.fail); })) : null));
+      if (res && !(i.state === 'solved' && ['closed', 'canceled'].indexOf(i.stage) >= 0)) side.appendChild(K.card(T('Target'), h('p', {class: 'muted'}, T('We aim to fix it by') + ' ' + SD.stamp(new Date(new Date(i.opened.replace(' ', 'T')).getTime() + res.target_minutes * 60000).toISOString())), SD.slaBar(res)));
+      if (i.state === 'solved') {
+        side.appendChild(K.card(T('Resolution'), h('p', null, i.resolution_notes), i.stage === 'resolved' ? h('div', {class: 'btnrow'}, K.btn(T('It is fixed'), 'primary', function () { SD.post('incident/comment', {id: i.id, body: 'The caller confirmed the fix works.', kind: 'comment'}).then(function () { SD.done(T('Thank you')); }).catch(K.fail); }), K.btn(T('Not fixed, reopen'), 'ghost', function () { SD.post('incident/state', {id: i.id, state: 'open', note: 'Reopened by the caller'}).then(function () { SD.done(T('Reopened')); }).catch(K.fail); })) : null));
         if (!i.survey) {
           var score = 0, stars = h('div', {class: 'stars'}), cm = K.input({placeholder: T('Anything to add? (optional)')});
           for (var s = 1; s <= 5; s++) (function (n) { stars.appendChild(h('button', {type: 'button', class: 'star', 'aria-label': n + ' / 5', onclick: function () { score = n; K.$$('.star', stars).forEach(function (b, k) { b.classList.toggle('on', k < n); }); }}, '\u2605')); })(s);
           side.appendChild(K.card(T('How did we do?'), h('div', null, stars, cm, K.btn(T('Send rating'), 'primary', function () { SD.post('incident/rate', {id: i.id, score: score, comment: cm.value}).then(function () { SD.done(T('Thank you')); }).catch(K.fail); }))));
         } else side.appendChild(K.card(T('Your rating'), h('p', null, '\u2605'.repeat(i.survey.score) + (i.survey.comment ? ' ' + i.survey.comment : ''))));
-      } else if (['new', 'in_progress', 'on_hold'].indexOf(i.state) >= 0) {
-        side.appendChild(K.btn(T('Cancel this ticket'), 'ghost danger', function () { K.confirm(T('Cancel this ticket?'), T('Only cancel if you no longer need help.'), T('Cancel ticket'), function () { SD.post('incident/state', {id: i.id, state: 'canceled'}).then(function () { SD.done(T('Canceled')); }).catch(K.fail); }, true); }));
+      } else if (['new', 'open', 'pending'].indexOf(i.state) >= 0) {
+        side.appendChild(K.btn(T('Cancel this ticket'), 'ghost danger', function () { K.confirm(T('Cancel this ticket?'), T('Only cancel if you no longer need help.'), T('Cancel ticket'), function () { SD.post('incident/state', {id: i.id, cancel: true, note: 'Cancelled by the caller from the portal.'}).then(function () { SD.done(T('Canceled')); }).catch(K.fail); }, true); }));
       }
       if (i.related_kb.length) side.appendChild(K.card(T('Articles that may help'), h('div', {class: 'list'}, i.related_kb.map(function (a) { return h('a', {class: 'item', href: '#/p/article/' + a.id}, K.icon('book', 16), h('div', {class: 'grow'}, a.title)); }))));
       cols.appendChild(main); cols.appendChild(side); mount.appendChild(cols);

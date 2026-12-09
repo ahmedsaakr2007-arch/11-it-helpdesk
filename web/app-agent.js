@@ -4,6 +4,24 @@
   var h = K.h, SD = window.SD, A = SD.A, T = SD.T;
   K.registerIcon('bulb', 'M9 18h6M10 21h4M12 3a6 6 0 00-4 10.500V16h8v-2.500A6 6 0 0012 3z');
 
+  /* The list reads worst first: breached, then warning, then the rest, and inside each band the
+     ticket with the least time left comes first, then the oldest. */
+  SD.byUrgency = function (rows) {
+    function band(r) {
+      if (r.state === 'solved') return 4;
+      var m = {breached: 0, warn: 1, paused: 2, ok: 3, met: 4};
+      return m[r.sla] === undefined ? 3 : m[r.sla];
+    }
+    return (rows || []).slice().sort(function (a, b) {
+      var d = band(a) - band(b);
+      if (d) return d;
+      var la = typeof a.sla_left_min === 'number' ? a.sla_left_min : 1e9;
+      var lb = typeof b.sla_left_min === 'number' ? b.sla_left_min : 1e9;
+      if (la !== lb) return la - lb;
+      return String(a.opened) < String(b.opened) ? -1 : String(a.opened) > String(b.opened) ? 1 : 0;
+    });
+  };
+
   SD.incTable = function (rows, opt) {
     opt = opt || {};
     return K.table({cols: [
@@ -12,10 +30,9 @@
       {key: 'short', label: T('Short description')},
       {key: 'caller', label: T('Caller'), render: function (r) { return h('span', null, r.caller, r.caller_vip ? h('i', {class: 'vip'}, ' VIP') : null); }},
       {key: 'state', label: T('State'), render: function (r) { return SD.state(r.state); }},
-      {key: 'group_name', label: T('Group')},
       {key: 'assignee', label: T('Assigned to'), render: function (r) { return r.assignee || h('em', {class: 'muted'}, T('Unassigned')); }},
-      {key: 'sla', label: T('SLA'), render: function (r) { return ['resolved', 'closed', 'canceled'].indexOf(r.state) >= 0 ? '-' : SD.sla(r.sla, r.sla_left); }},
-      {key: 'opened', label: T('Opened'), render: function (r) { return SD.ago(r.opened); }}], rows: rows, search: true, pageSize: opt.pageSize || 12, onRow: function (r) { SD.go('a/incident/' + r.id); }, empty: T('No incidents match.')});
+      {key: 'sla', label: T('SLA'), render: function (r) { return r.state === 'solved' ? '-' : SD.sla(r.sla, r.sla_left); }},
+      {key: 'opened', label: T('Age'), render: function (r) { return h('span', {style: {whiteSpace: 'nowrap'}}, SD.ago(r.opened)); }}], rows: SD.byUrgency(rows), search: true, pageSize: opt.pageSize || 12, onRow: function (r) { SD.go('a/incident/' + r.id); }, empty: T('No incidents match.')});
   };
 
   /* ------------------------------------------------------------ workspace */
@@ -34,16 +51,15 @@
   /* ------------------------------------------------------------ incident list */
   A.incidents = function (mount) {
     var holder = h('div'), view = 'active', L = null;
-    var views = [['active', T('All active')], ['mine', T('Assigned to me')], ['unassigned', T('Unassigned')], ['P1', T('Critical (P1/P2)')], ['breached', T('SLA breached')], ['hold', T('On hold')], ['resolved', T('Resolved')], ['closed', T('Closed')]];
+    var views = [['active', T('All active')], ['mine', T('Assigned to me')], ['unassigned', T('Unassigned')], ['P1', T('Critical (P1/P2)')], ['breached', T('SLA breached')], ['hold', T('Pending')], ['resolved', T('Solved')]];
     mount.appendChild(SD.title(T('Incidents'), T('Every ticket, filtered the way you work.'), K.btn(T('New incident'), 'primary', function () { SD.newIncident(); }, 'plus')));
     mount.appendChild(SD.chips(views, view, function (v) { view = v; load(); }));
     mount.appendChild(holder);
     function load() {
       var p = {};
       if (view === 'active' || view === 'unassigned' || view === 'breached' || view === 'P1' || view === 'mine') p.state = 'active';
-      if (view === 'hold') p.state = 'on_hold';
-      if (view === 'resolved') p.state = 'resolved';
-      if (view === 'closed') p.state = 'closed';
+      if (view === 'hold') p.state = 'pending';
+      if (view === 'resolved') p.state = 'solved';
       if (view === 'mine') p.assignee = SD.user();
       if (view === 'breached') p.sla = 'breached';
       SD.get('incidents', p).then(function (rows) {
@@ -55,23 +71,37 @@
     load();
   };
 
+  /* One click from the stock replies into the reply box. */
+  SD.cannedPicker = function (list, note) {
+    if (!list || !list.length) return null;
+    var sel = K.select([['', T('Canned reply') + ' \u2026']].concat(list.map(function (c) { return [c.id, c.title]; })), '', {onchange: function () {
+      var c = list.filter(function (x) { return String(x.id) === String(sel.value); })[0];
+      if (!c) return;
+      note.value = c.body;
+      note.focus();
+      sel.value = '';
+    }});
+    return h('div', {class: 'cannedrow'}, sel);
+  };
+
   /* ------------------------------------------------------------ incident form */
   A.incident = function (mount) {
     SD.lookups().then(function (L) { return SD.get('incident', {id: SD.arg(2)}).then(function (i) { draw(mount, L, i); }); }).catch(K.fail);
   };
-  var FLOW = ['new', 'in_progress', 'on_hold', 'resolved', 'closed'];
+  var FLOW = ['new', 'open', 'pending', 'solved'];
   function draw(mount, L, i) {
-    var closed = ['closed', 'canceled'].indexOf(i.state) >= 0;
+    var closed = i.state === 'solved' && (i.stage === 'closed' || i.stage === 'canceled');
     mount.appendChild(h('a', {class: 'btn ghost back', href: '#/a/incidents'}, K.icon('chevl', 16), T('Incidents')));
     mount.appendChild(h('div', {class: 'ticket-head'}, h('div', null, h('small', null, i.number + (i.major ? '  \u00B7  MAJOR INCIDENT' : '')), h('h2', null, i.short)), h('div', {class: 'chips2'}, SD.prio(i.priority), SD.state(i.state))));
     if (i.major) mount.appendChild(h('div', {class: 'notice bad'}, K.icon('alert', 18), ' ', T('Major incident: group leads and managers were notified. It cannot be put on hold.')));
     var idx = FLOW.indexOf(i.state);
-    mount.appendChild(h('div', {class: 'ribbon'}, FLOW.map(function (s, k) { return h('div', {class: 'rb ' + (i.state === 'canceled' ? '' : k < idx ? 'done' : k === idx ? 'now' : '')}, SD.stateLabel(s)); })));
+    mount.appendChild(h('div', {class: 'ribbon'}, FLOW.map(function (s, k) { return h('div', {class: 'rb ' + (i.stage === 'canceled' ? '' : k < idx ? 'done' : k === idx ? 'now' : '')}, SD.stateLabel(s)); })));
     var acts = h('div', {class: 'btnrow'});
     i.next_states.forEach(function (s) {
-      var label = {in_progress: i.state === 'resolved' ? T('Reopen') : T('Start work'), on_hold: T('Put on hold'), resolved: T('Resolve'), closed: T('Close'), canceled: T('Cancel incident')}[s] || s;
-      acts.appendChild(K.btn(label, s === 'resolved' ? 'primary' : s === 'canceled' ? 'ghost danger' : 'ghost', function () { stateAction(i, s); }));
+      var label = {open: i.state === 'solved' ? T('Reopen') : T('Start work'), pending: T('Put on hold'), solved: T('Resolve')}[s] || s;
+      acts.appendChild(K.btn(label, s === 'solved' ? 'primary' : 'ghost', function () { stateAction(i, s); }));
     });
+    if (i.state !== 'solved') acts.appendChild(K.btn(T('Cancel incident'), 'ghost danger', function () { stateAction(i, 'cancel'); }));
     mount.appendChild(acts);
     var cols = h('div', {class: 'cols2 tk'}), main = h('div'), side = h('div');
     function sel(opts, v) { return K.select(opts, v); }
@@ -91,10 +121,10 @@
       K.btn(T('Assign to me'), 'ghost', function () { asg.value = SD.user(); saveAssign(); }), K.btn(T('Auto-assign'), 'ghost', function () { SD.post('incident/auto-assign', {id: i.id}).then(function () { SD.done(T('Assigned to the least loaded person')); }).catch(K.fail); }, 'flash'));
     if (closed) { K.$$('select', form).forEach(function (s) { s.disabled = true; }); quick = h('div'); }
     main.appendChild(K.card(T('Incident'), h('div', null, form, quick)));
-    var kind = 'work_note', note = h('textarea', {rows: 3, placeholder: T('Write a work note (only IT sees it)')}), kindTabs = SD.tabs([['work_note', T('Work note (internal)')], ['comment', T('Customer comment')]], kind, function (k) { kind = k; note.placeholder = k === 'work_note' ? T('Write a work note (only IT sees it)') : T('Write a reply the caller will see'); });
+    var kind = 'work_note', note = h('textarea', {rows: 3, placeholder: T('Write a work note (only IT sees it)')}), canned = SD.cannedPicker(i.canned, note), kindTabs = SD.tabs([['work_note', T('Work note (internal)')], ['comment', T('Customer comment')]], kind, function (k) { kind = k; note.placeholder = k === 'work_note' ? T('Write a work note (only IT sees it)') : T('Write a reply the caller will see'); });
     var stream = h('div', {class: 'stream'});
     i.updates.forEach(function (u) { stream.appendChild(h('div', {class: 'su ' + u.kind}, K.avatar(u.author, 30), h('div', null, h('div', {class: 'su-top'}, h('b', null, u.kind === 'system' ? T('System') : u.author), h('small', null, (u.kind === 'work_note' ? T('Work note') : u.kind === 'comment' ? T('Customer comment') : T('System')) + ' \u00B7 ' + SD.stamp(u.created))), h('p', null, u.body)))); });
-    main.appendChild(K.card(T('Activity'), h('div', null, closed ? null : h('div', {class: 'reply'}, kindTabs, note, K.btn(T('Post'), 'primary', function () { SD.post('incident/comment', {id: i.id, body: note.value, kind: kind}).then(function () { SD.done(T('Posted')); }).catch(K.fail); })), stream)));
+    main.appendChild(K.card(T('Activity'), h('div', null, closed ? null : h('div', {class: 'reply'}, kindTabs, canned, note, K.btn(T('Post'), 'primary', function () { SD.post('incident/comment', {id: i.id, body: note.value, kind: kind}).then(function () { SD.done(T('Posted')); }).catch(K.fail); })), stream)));
     if (i.resolution_notes) main.appendChild(K.card(T('Resolution'), h('div', null, h('p', null, h('b', null, i.resolution_code), ' \u00B7 ' + SD.stamp(i.resolved)), h('p', null, i.resolution_notes), (i.state === 'resolved' || i.state === 'closed') && !i.kb_id ? K.btn(T('Create knowledge article'), 'ghost', function () { SD.post('incident/kb', {id: i.id}).then(function (a) { K.toast(a.number + ' ' + T('drafted')); SD.go('a/kbedit/' + a.id); }).catch(K.fail); }, 'book') : i.kb_id ? h('a', {href: '#/a/kbedit/' + i.kb_id}, T('Open the article')) : null)));
     side.appendChild(K.card(T('SLA clocks'), h('div', null, i.clocks.map(SD.slaBar))));
     side.appendChild(K.card(T('Caller'), h('div', {class: 'callercard'}, K.avatar(i.caller, 44), h('div', null, h('b', null, i.caller, i.caller_vip ? h('i', {class: 'vip'}, ' VIP') : null), h('small', null, i.caller_dept + ' \u00B7 ' + (i.caller_location || ''))))));
@@ -119,10 +149,13 @@
     }).catch(K.fail);
   }
   function stateAction(i, s) {
-    if (s === 'on_hold') {
+    if (s === 'cancel') {
+      var why2 = K.input({placeholder: T('Why is it being cancelled?')});
+      var mc = K.modal(T('Cancel incident'), h('div', null, h('p', {class: 'muted'}, T('A cancelled ticket lands in Solved with its reason kept on the record.')), K.field(T('Reason'), why2)), [K.btn(T('Cancel'), 'ghost', function () { mc.close(); }), K.btn(T('Cancel incident'), 'danger', function () { mc.close(); SD.post('incident/state', {id: i.id, cancel: true, note: why2.value}).then(function () { SD.done(T('Updated')); }).catch(K.fail); })]);
+    } else if (s === 'pending') {
       var why = K.select([['awaiting_caller', T('Awaiting caller')], ['awaiting_vendor', T('Awaiting vendor')], ['awaiting_change', T('Awaiting change')], ['awaiting_problem', T('Awaiting problem')]], 'awaiting_caller');
       var m = K.modal(T('Put on hold'), h('div', null, h('p', {class: 'muted'}, T('The SLA clocks pause while it is on hold.')), K.field(T('Reason'), why)), [K.btn(T('Put on hold'), 'primary', function () { SD.post('incident/state', {id: i.id, state: 'on_hold', reason: why.value}).then(function () { m.close(); SD.done(T('On hold')); }).catch(K.fail); })]);
-    } else if (s === 'resolved') {
+    } else if (s === 'solved') {
       var code = K.select([['', T('Choose a code')]].concat(['Fixed by agent', 'Restarted service', 'Replaced hardware', 'User training', 'Password reset', 'Configuration change', 'Workaround given', 'Vendor fix', 'Cannot reproduce'].map(function (c) { return [c, c]; })), ''), notes = h('textarea', {rows: 4, placeholder: T('What fixed it? The caller will read this.')});
       var m2 = K.modal(T('Resolve incident'), h('div', null, K.field(T('Resolution code'), code), K.field(T('Resolution notes'), notes)), [K.btn(T('Resolve'), 'primary', function () { SD.post('incident/state', {id: i.id, state: 'resolved', code: code.value, notes: notes.value}).then(function () { m2.close(); SD.done(T('Resolved')); }).catch(K.fail); })]);
     } else {

@@ -63,34 +63,41 @@ class HubRules(unittest.TestCase):
         inc = self.new()
         self.assertEqual({c["kind"] for c in self.hub.incident(inc["id"])["clocks"]}, {"response", "resolution"})
 
+    def test_canned_replies_reach_the_ticket(self):
+        rows = self.hub.canned_replies()
+        self.assertGreaterEqual(len(rows), 6)
+        self.assertTrue(all(r["title"] and r["body"] for r in rows))
+        inc = self.hub.incident(self.new()["id"])
+        self.assertEqual(len(inc["canned"]), len(rows))
+
     def test_short_description_needed(self):
         with self.assertRaises(ValidationError):
             self.new(short="x")
 
     def test_h7_resolution_needs_code_and_notes(self):
         inc = self.new()
-        self.hub.set_state(AGENT, inc["id"], "in_progress")
+        self.hub.set_state(AGENT, inc["id"], "open")
         with self.assertRaises(ValidationError):
-            self.hub.set_state(AGENT, inc["id"], "resolved")
-        done = self.hub.set_state(AGENT, inc["id"], "resolved", code="Fixed by agent", notes="Replaced the battery and tested.")
-        self.assertEqual(done["state"], "resolved")
+            self.hub.set_state(AGENT, inc["id"], "solved")
+        done = self.hub.set_state(AGENT, inc["id"], "solved", code="Fixed by agent", notes="Replaced the battery and tested.")
+        self.assertEqual(done["state"], "solved")
 
     def test_h8_hold_needs_reason_and_p1_cannot_hold(self):
         inc = self.new()
-        self.hub.set_state(AGENT, inc["id"], "in_progress")
+        self.hub.set_state(AGENT, inc["id"], "open")
         with self.assertRaises(ValidationError):
-            self.hub.set_state(AGENT, inc["id"], "on_hold")
-        held = self.hub.set_state(AGENT, inc["id"], "on_hold", reason="awaiting_caller")
-        self.assertEqual(held["state"], "on_hold")
+            self.hub.set_state(AGENT, inc["id"], "pending")
+        held = self.hub.set_state(AGENT, inc["id"], "pending", reason="awaiting_caller")
+        self.assertEqual(held["state"], "pending")
         p1 = self.new(short="Everything is down", impact=1, urgency=1)
-        self.hub.set_state(AGENT, p1["id"], "in_progress")
+        self.hub.set_state(AGENT, p1["id"], "open")
         with self.assertRaises(ValidationError):
-            self.hub.set_state(AGENT, p1["id"], "on_hold", reason="awaiting_vendor")
+            self.hub.set_state(AGENT, p1["id"], "pending", reason="awaiting_vendor")
 
     def test_h4_hold_pauses_clocks(self):
         inc = self.new()
-        self.hub.set_state(AGENT, inc["id"], "in_progress")
-        self.hub.set_state(AGENT, inc["id"], "on_hold", reason="awaiting_caller")
+        self.hub.set_state(AGENT, inc["id"], "open")
+        self.hub.set_state(AGENT, inc["id"], "pending", reason="awaiting_caller")
         self.assertTrue(any(c["status"] == "paused" for c in self.hub.incident(inc["id"])["clocks"]))
 
     def test_h11_p1_is_major(self):
@@ -99,13 +106,44 @@ class HubRules(unittest.TestCase):
 
     def test_h19_only_caller_rates_once(self):
         inc = self.new()
-        self.hub.set_state(AGENT, inc["id"], "in_progress")
-        self.hub.set_state(AGENT, inc["id"], "resolved", code="Fixed by agent", notes="Done and confirmed with the user.")
+        self.hub.set_state(AGENT, inc["id"], "open")
+        self.hub.set_state(AGENT, inc["id"], "solved", code="Fixed by agent", notes="Done and confirmed with the user.")
         with self.assertRaises(ValidationError):
             self.hub.rate(AGENT, inc["id"], 5)
         self.hub.rate(USER, inc["id"], 5)
         with self.assertRaises(ValidationError):
             self.hub.rate(USER, inc["id"], 4)
+
+    def test_four_states_and_the_stage_they_came_from(self):
+        inc = self.new()
+        opened = self.hub.set_state(AGENT, inc["id"], "open")
+        self.assertEqual((opened["state"], opened["stage"]), ("open", "in_progress"))
+        held = self.hub.set_state(AGENT, inc["id"], "pending", reason="awaiting_caller")
+        self.assertEqual((held["state"], held["stage"]), ("pending", "on_hold"))
+        done = self.hub.set_state(AGENT, inc["id"], "solved", code="Fixed by agent", notes="Replaced the cable and tested it.")
+        self.assertEqual((done["state"], done["stage"]), ("solved", "resolved"))
+        back = self.hub.set_state(AGENT, inc["id"], "open")
+        self.assertEqual((back["state"], back["stage"]), ("open", "in_progress"))
+        self.assertEqual(back["reopen_count"], 1)
+
+    def test_cancelled_ticket_lands_in_solved_with_its_reason(self):
+        inc = self.new()
+        self.hub.set_state(AGENT, inc["id"], "open")
+        gone = self.hub.set_state(USER, inc["id"], cancel=True, note="Raised it by mistake, sorry about that.")
+        self.assertEqual((gone["state"], gone["stage"]), ("solved", "canceled"))
+        self.assertEqual(gone["resolution_code"], "canceled")
+        self.assertIn("mistake", gone["resolution_notes"])
+
+    def test_auto_close_still_closes_what_it_closed(self):
+        inc = self.new()
+        self.hub.set_state(AGENT, inc["id"], "open")
+        self.hub.set_state(AGENT, inc["id"], "solved", code="Fixed by agent", notes="Restarted the service and confirmed it works.")
+        old = core.stamp(core.now() - timedelta(days=10))
+        self.hub.db.run("UPDATE incidents SET resolved = ? WHERE id = ?", [old, inc["id"]])
+        self.assertGreaterEqual(self.hub.auto_close(), 1)
+        after = self.hub.incident(inc["id"])
+        self.assertEqual((after["state"], after["stage"]), ("solved", "closed"))
+        self.assertNotEqual(after["closed"], "")
 
     def test_h20_retired_asset_cannot_get_new_incident(self):
         aid = self.hub.assets()[0]["id"]

@@ -5,7 +5,7 @@ DROP TABLE IF EXISTS notifications;
 DROP TABLE IF EXISTS approvals;
 DROP TABLE IF EXISTS sla_clocks;
 DROP TABLE IF EXISTS kb_feedback;
-DROP TABLE IF EXISTS kb_articles;
+DROP TABLE IF EXISTS kb_articles; DROP TABLE IF EXISTS canned_replies;
 DROP TABLE IF EXISTS asset_links;
 DROP TABLE IF EXISTS assets;
 DROP TABLE IF EXISTS change_tasks;
@@ -74,7 +74,8 @@ CREATE TABLE incidents (
   id INTEGER PRIMARY KEY, number TEXT NOT NULL UNIQUE, short TEXT NOT NULL, description TEXT NOT NULL DEFAULT '',
   caller_id INTEGER NOT NULL REFERENCES users(id), category_id INTEGER REFERENCES categories(id), asset_id INTEGER REFERENCES assets(id),
   channel TEXT NOT NULL DEFAULT 'portal', impact INTEGER NOT NULL DEFAULT 3, urgency INTEGER NOT NULL DEFAULT 3, priority INTEGER NOT NULL DEFAULT 4,
-  state TEXT NOT NULL DEFAULT 'new' CHECK (state IN ('new','in_progress','on_hold','resolved','closed','canceled')), hold_reason TEXT NOT NULL DEFAULT '',
+  state TEXT NOT NULL DEFAULT 'new' CHECK (state IN ('new','open','pending','solved')), hold_reason TEXT NOT NULL DEFAULT '',
+  stage TEXT NOT NULL DEFAULT '',
   group_id INTEGER REFERENCES groups(id), assignee_id INTEGER REFERENCES users(id), problem_id INTEGER REFERENCES problems(id), parent_id INTEGER REFERENCES incidents(id),
   major INTEGER NOT NULL DEFAULT 0, opened TEXT NOT NULL, first_response TEXT NOT NULL DEFAULT '', resolved TEXT NOT NULL DEFAULT '', closed TEXT NOT NULL DEFAULT '',
   resolution_code TEXT NOT NULL DEFAULT '', resolution_notes TEXT NOT NULL DEFAULT '', reopen_count INTEGER NOT NULL DEFAULT 0, kb_id INTEGER
@@ -120,6 +121,10 @@ CREATE TABLE sla_clocks (
 CREATE TABLE approvals (
   id INTEGER PRIMARY KEY, subject TEXT NOT NULL CHECK (subject IN ('request','change')), subject_id INTEGER NOT NULL, approver_id INTEGER NOT NULL REFERENCES users(id),
   state TEXT NOT NULL DEFAULT 'requested' CHECK (state IN ('requested','approved','rejected')), comment TEXT NOT NULL DEFAULT '', created TEXT NOT NULL, decided TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE canned_replies (
+  id INTEGER PRIMARY KEY, title TEXT NOT NULL, body TEXT NOT NULL, category TEXT NOT NULL DEFAULT 'General'
 );
 
 CREATE TABLE kb_articles (

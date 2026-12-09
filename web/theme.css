@@ -223,9 +223,9 @@ html.dark .att.P { background: #1D3A2A; color: #CBEFC8; } html.dark .att.A { bac
 .prio.p1 { --pc: #B02A2A; } .prio.p2 { --pc: #B85C0A; } .prio.p3 { background: #F2C037; color: #3A2A00; } .prio.p4 { --pc: #1F6FB5; } .prio.p5 { --pc: #3F7F69; }
 .st { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 999px; background: var(--info-bg); color: var(--info-ink); white-space: nowrap; }
 .st-new, .st-submitted, .st-draft, .st-pending { background: var(--info-bg); color: var(--info-ink); }
-.st-in_progress, .st-analysis, .st-implement, .st-assess, .st-authorize, .st-scheduled { background: var(--warn-bg); color: var(--warn-ink); }
+.st-open, .st-in_progress, .st-analysis, .st-implement, .st-assess, .st-authorize, .st-scheduled { background: var(--warn-bg); color: var(--warn-ink); }
 .st-on_hold, .st-awaiting_approval, .st-known_error, .st-review { background: #EBDDF3; color: #4D1F66; }
-.st-resolved, .st-approved, .st-fulfilled, .st-published, .st-done { background: var(--ok-bg); color: var(--ok-ink); }
+.st-solved, .st-resolved, .st-approved, .st-fulfilled, .st-published, .st-done { background: var(--ok-bg); color: var(--ok-ink); }
 .st-closed, .st-canceled, .st-rejected, .st-retired { background: var(--head); color: var(--muted); }
 html.dark .st-on_hold, html.dark .st-awaiting_approval, html.dark .st-known_error, html.dark .st-review { background: #3B2A4A; color: #E8D5F5; }
 .sla { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: var(--ink); white-space: nowrap; }
@@ -295,3 +295,21 @@ input:disabled, textarea:disabled, select:disabled { background: var(--head) !im
 .tile b { font-size: 18px; } html[dir=rtl] .ribbon .rb, html[dir=rtl] .ribbon .rb:first-child { transform: none; clip-path: none; margin-inline-end: 3px; border-radius: 4px; }
 html[dir=rtl] .ribbon .rb > * { transform: none; }
 .prio small { color: inherit !important; opacity: .95; }
+
+/* ------------------------------------------------ narrow screens: keep the page inside the window */
+@media (max-width: 960px) { .oapp { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 600px) {
+  .tbl, .tbl-scroll { overflow-x: visible; }
+  .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ribbon { overflow-x: auto; }
+  .ticket-head h2, .ticket-head small { overflow-wrap: anywhere; }
+  .cols2, .cols-2 { grid-template-columns: minmax(0, 1fr); }
+  /* the table stops being a table: each row becomes a small block with labelled fields */
+  .tbl table, .tbl thead, .tbl tbody, .tbl tr, .tbl td { display: block; width: auto; }
+  .tbl thead { display: none; }
+  .tbl tr { border: 1px solid rgba(0,0,0,.10); border-radius: 10px; padding: 10px 12px; margin: 0 0 10px; }
+  .tbl td { display: flex; justify-content: space-between; gap: 12px; border: 0; padding: 3px 0; text-align: start; }
+  .tbl td::before { content: attr(data-label); color: var(--muted); font-weight: 600; flex: 0 0 42%; }
+  .tbl td:empty { display: none; }
+  .tbl .pager { justify-content: center; }
+}

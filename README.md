@@ -1,6 +1,21 @@
 # ServeDesk
 
-IT helpdesk desktop app: incidents, problems and changes with SLA clocks and approvals, a service catalog and requests, a knowledge base, assets and on-call rotas.
+An IT service desk for one company: employees report a problem or order equipment, agents work the tickets against live SLA clocks, and managers watch queues, changes and customer satisfaction. One Python file, one SQLite database, no sign-up.
+
+- **One ticket, one record.** Whatever the channel (portal, email, phone, walk-in), the ticket holds the caller, the category, the asset, impact and urgency, the assignment group and the whole conversation.
+- **SLA clocks you can see.** Every priority has a response target and a resolution target in settings, in minutes. The clock starts when the ticket opens and again when the first reply goes out, and it pauses on hold. The list shows each ticket's SLA state, and it reads worst first: breached, then warning, then the rest, least time left at the top.
+- **The ticket is a thread.** Updates carry who wrote them and when, and each one is a work note (internal) or a customer comment. Reply from the ticket; a stock reply fills the box in one click.
+- **Four states, with the detail kept.** New, Open, Pending, Solved. The finer meaning stays on the record rather than being thrown away: a ticket being worked is Open, a held one is Pending with the reason it is waiting, and a solved ticket remembers whether it was resolved, closed later by the auto-close job, or cancelled with its reason. Every move is stamped with who made it and when, in the ticket's activity.
+- **Around it:** problems and known errors, changes with approvals and risk, equipment requests from a catalog, knowledge articles, surveys, on-call, groups and the manager dashboard with SLA performance.
+
+The database that ships with the app is made-up sample data: invented people, invented tickets, for a fictional company. Nothing in it is a real ticket or a real customer.
+
+| Screenshot | What it shows |
+| --- | --- |
+| ![The ticket list](docs/screenshots/01-ticket-list.png) | The incident list: priority, caller, state, SLA state and age, breached first |
+| ![A ticket](docs/screenshots/02-ticket-detail.png) | One ticket: the thread with timestamps, the reply box with the stock replies, the SLA clocks |
+| ![A new ticket](docs/screenshots/03-new-ticket.png) | Reporting a new incident |
+| ![Phone width](docs/screenshots/04-phone-ticket-list.png) | The same list at 390 px wide: each ticket stacks as a block with every field labelled |
 
 ---
 

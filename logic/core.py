@@ -31,7 +31,12 @@ FMT = "%Y-%m-%d %H:%M"
 
 PRIORITY_NAMES = {1: "Critical", 2: "High", 3: "Moderate", 4: "Low", 5: "Planning"}
 PRIORITY_COLORS = {1: "#D13B3B", 2: "#F08A24", 3: "#F2C037", 4: "#2D8FDD", 5: "#81B5A1"}
-STATES = ["new", "in_progress", "on_hold", "resolved", "closed", "canceled"]
+STATES = ["new", "open", "pending", "solved"]
+# The four states above are the ones people see. `stage` keeps the finer meaning the
+# app used to carry in the state itself, so the archive, the reports and the
+# auto-close job still know work in progress from held, solved, closed and cancelled.
+STAGES = ["in_progress", "on_hold", "resolved", "closed", "canceled"]
+STAGE_OF = {"open": "in_progress", "pending": "on_hold", "solved": "resolved"}
 HOLD_REASONS = ["awaiting_caller", "awaiting_vendor", "awaiting_change", "awaiting_problem"]
 SLA_DEFAULTS = {1: (15, 240), 2: (30, 480), 3: (120, 1440), 4: (480, 4320), 5: (1440, 10080)}   # (response, resolution) minutes
 RISK_LEVELS = ["low", "moderate", "high"]
@@ -96,12 +101,10 @@ def clock_status(target: int, elapsed: float, stopped: bool, paused: bool) -> st
 def next_states(state: str) -> list[str]:
     """Which states an incident may move to."""
     return {
-        "new": ["in_progress", "on_hold", "resolved", "canceled"],
-        "in_progress": ["on_hold", "resolved", "canceled"],
-        "on_hold": ["in_progress", "resolved", "canceled"],
-        "resolved": ["in_progress", "closed"],
-        "closed": [],
-        "canceled": [],
+        "new": ["open", "pending", "solved"],
+        "open": ["pending", "solved"],
+        "pending": ["open", "solved"],
+        "solved": ["open"],
     }.get(state, [])
 
 

@@ -90,7 +90,7 @@ class IncidentMixin:
 
     # ------------------------------------------------------------ assignment (H10)
     def group_members(self, group_id: int) -> list[dict[str, Any]]:
-        return self.db.rows("SELECT u.id, u.name, g.lead, (SELECT COUNT(*) FROM incidents i WHERE i.assignee_id = u.id AND i.state IN ('new','in_progress','on_hold')) AS load FROM group_members g JOIN users u ON u.id = g.user_id WHERE g.group_id = ? AND u.active = 1 ORDER BY load, u.name", [group_id])
+        return self.db.rows("SELECT u.id, u.name, g.lead, (SELECT COUNT(*) FROM incidents i WHERE i.assignee_id = u.id AND i.state IN ('new','open','pending')) AS load FROM group_members g JOIN users u ON u.id = g.user_id WHERE g.group_id = ? AND u.active = 1 ORDER BY load, u.name", [group_id])
 
     def auto_assignee(self, group_id: int) -> int | None:
         members = self.group_members(group_id)
@@ -160,9 +160,14 @@ class IncidentMixin:
         res = [c for c in self.clocks(row["id"]) if c["kind"] == "resolution"]
         row["sla"] = res[0]["status"] if res else "ok"
         row["sla_left"] = res[0]["label"] if res else ""
+        row["sla_left_min"] = res[0]["left"] if res else None
         row["sla_pct"] = res[0]["pct"] if res else 0
         row["next_states"] = core.next_states(row["state"])
         return row
+
+    def canned_replies(self) -> list[dict[str, Any]]:
+        """The stock replies an agent can drop into a ticket in one click."""
+        return self.db.rows("SELECT id, title, body FROM canned_replies ORDER BY title")
 
     def incident(self, iid: int) -> dict[str, Any]:
         row = self.db.row(self._SELECT + "WHERE i.id = ?", [iid])
@@ -174,14 +179,15 @@ class IncidentMixin:
         row["children"] = self.db.rows("SELECT id, number, short, state, priority FROM incidents WHERE parent_id = ?", [iid])
         row["survey"] = self.db.row("SELECT score, comment FROM surveys WHERE incident_id = ?", [iid])
         row["related_kb"] = self.suggest_kb(row["short"] + " " + row["description"], 4)
+        row["canned"] = self.canned_replies()
         return row
 
     def incidents(self, state: str = "", mine_user: int = 0, assignee: int = 0, group: int = 0, priority: int = 0, text: str = "", caller: int = 0, limit: int = 300, sla: str = "") -> list[dict[str, Any]]:
         where, args = ["1=1"], []
         if state == "active":
-            where.append("i.state IN ('new','in_progress','on_hold')")
+            where.append("i.state IN ('new','open','pending')")
         elif state == "open":
-            where.append("i.state NOT IN ('closed','canceled','resolved')")
+            where.append("i.state <> 'solved'")
         elif state:
             where.append("i.state = ?")
             args.append(state)
@@ -218,7 +224,7 @@ class IncidentMixin:
             self.need(self.is_agent(actor), "Only agents can add work notes.")
         else:
             self.need(self.is_agent(actor) or actor == inc["caller_id"], "Only the caller or an agent can comment.")
-        self.need(inc["state"] not in ("closed", "canceled"), "This incident is closed.")
+        self.need(not (inc["state"] == "solved" and inc["stage"] in ("closed", "canceled")), "This incident is closed.")
         self.db.insert("incident_updates", {"incident_id": iid, "author_id": actor, "kind": kind, "body": body, "created": core.stamp()})
         if kind == "comment" and self.is_agent(actor) and not inc["first_response"]:
             self.db.update("incidents", iid, {"first_response": core.stamp()})
@@ -227,14 +233,14 @@ class IncidentMixin:
             target = inc["caller_id"] if actor != inc["caller_id"] else inc["assignee_id"]
             if target:
                 self.notify(target, f"New comment on {inc['number']}", body[:120], f"#/p/ticket/{iid}" if target == inc["caller_id"] else f"#/a/incident/{iid}")
-            if actor == inc["caller_id"] and inc["state"] == "on_hold" and inc["hold_reason"] == "awaiting_caller":
-                self.set_state(actor, iid, "in_progress", note="Caller replied")
+            if actor == inc["caller_id"] and inc["stage"] == "on_hold" and inc["hold_reason"] == "awaiting_caller":
+                self.set_state(actor, iid, "open", note="Caller replied")
         return self.incident(iid)
 
     def assign(self, actor: int, iid: int, group_id: int | None, assignee_id: int | None) -> dict[str, Any]:
         self.need(self.is_agent(actor), "Only agents can assign incidents.")
         inc = self.incident(iid)
-        self.need(inc["state"] not in ("closed", "canceled"), "This incident is closed.")
+        self.need(not (inc["state"] == "solved" and inc["stage"] in ("closed", "canceled")), "This incident is closed.")
         group_id = group_id or inc["group_id"]
         if assignee_id:
             self.need(bool(self.db.value("SELECT 1 FROM group_members WHERE group_id = ? AND user_id = ?", [group_id, assignee_id], 0)), "That person is not in the assignment group.", "H10")
@@ -255,63 +261,71 @@ class IncidentMixin:
         self.need(who is not None, "That group has no members.")
         return self.assign(actor, iid, int(inc["group_id"]), who)
 
-    def set_state(self, actor: int, iid: int, state: str, reason: str = "", code: str = "", notes: str = "", note: str = "") -> dict[str, Any]:
+    def set_state(self, actor: int, iid: int, state: str = "", reason: str = "", code: str = "", notes: str = "", note: str = "", cancel: bool = False) -> dict[str, Any]:
+        """Move a ticket between the four states people see, keeping the finer meaning in `stage`."""
         inc = self.incident(iid)
-        allowed = core.next_states(inc["state"])
-        self.need(state in allowed, f"An incident that is {inc['state'].replace('_', ' ')} cannot move to {state.replace('_', ' ')}.")
         is_caller = actor == inc["caller_id"]
-        if state == "in_progress" and inc["state"] == "resolved":
+        if cancel:
+            self.need(inc["state"] != "solved", "This incident is already solved.")
+            self.need(is_caller or self.is_agent(actor), "Only the caller or an agent can cancel it.")
+            self.need(len(note.strip()) >= 5, "Say why it is being cancelled.", "H7")
+            state, stage = "solved", "canceled"
+        else:
+            allowed = core.next_states(inc["state"])
+            self.need(state in allowed, f"An incident that is {inc['state']} cannot move to {state}.")
+            stage = core.STAGE_OF.get(state, "")
+        if state == "open" and inc["state"] == "solved":
             self.need(is_caller or self.is_agent(actor), "Only the caller or an agent can reopen.")
             window = int(self.setting("auto_close_days", "3"))
             res = core.parse(inc["resolved"])
             self.need(res is None or core.now() - res <= timedelta(days=window), f"The reopen window of {window} days has passed.", "H9")
-        elif state == "canceled" and is_caller and not self.is_agent(actor):
+        elif stage == "canceled":
             pass
-        elif state == "closed" and is_caller:
-            pass
+        elif state == "open":
+            self.need(self.is_agent(actor) or (is_caller and inc["stage"] == "on_hold" and inc["hold_reason"] == "awaiting_caller"), "Only agents can change the state.")
         else:
             self.need(self.is_agent(actor), "Only agents can change the state.")
-        upd: dict[str, Any] = {"state": state}
-        if state == "on_hold":
+        upd: dict[str, Any] = {"state": state, "stage": stage}
+        if state == "pending":
             self.need(reason in core.HOLD_REASONS, "Choose why it is on hold.", "H8")
             self.need(inc["priority"] != 1, "A P1 incident cannot be put on hold.", "H8")
             upd["hold_reason"] = reason
             self._pause(iid)
         else:
             upd["hold_reason"] = ""
-            if inc["state"] == "on_hold":
+            if inc["stage"] == "on_hold":
                 self._resume(iid)
-        if state == "in_progress":
+        if state == "open":
             if not inc["first_response"] and self.is_agent(actor):
                 upd["first_response"] = core.stamp()
                 self._stop(iid, "response")
-            if inc["state"] == "resolved":
+            if inc["state"] == "solved":
                 upd["resolved"] = ""
                 upd["reopen_count"] = inc["reopen_count"] + 1
                 self._restart_resolution(iid)
             if not inc["assignee_id"] and self.is_agent(actor) and self.db.value("SELECT 1 FROM group_members WHERE group_id = ? AND user_id = ?", [inc["group_id"] or 0, actor], 0):
                 upd["assignee_id"] = actor
-        if state == "resolved":
+        if stage == "resolved":
             self.need(code.strip() != "" and len(notes.strip()) >= 5, "A resolution code and resolution notes are required.", "H7")
             upd.update({"resolved": core.stamp(), "resolution_code": code, "resolution_notes": notes.strip()})
             if not inc["first_response"]:
                 upd["first_response"] = core.stamp()
                 self._stop(iid, "response")
             self._stop(iid, "resolution")
-            for ch in self.db.rows("SELECT id FROM incidents WHERE parent_id = ? AND state NOT IN ('resolved','closed','canceled')", [iid]):
+            for ch in self.db.rows("SELECT id FROM incidents WHERE parent_id = ? AND state <> 'solved'", [iid]):
                 self._cascade_resolve(ch["id"], actor, code, f"Resolved with parent {inc['number']}")
-            self.notify(inc["caller_id"], f"{inc['number']} was resolved", notes.strip()[:140], f"#/p/ticket/{iid}")
-        if state == "closed":
-            upd["closed"] = core.stamp()
+            self.notify(inc["caller_id"], f"{inc['number']} was solved", notes.strip()[:140], f"#/p/ticket/{iid}")
+        if stage == "canceled":
+            upd.update({"resolved": core.stamp(), "resolution_code": "canceled", "resolution_notes": note.strip()})
+            self._stop(iid, "resolution")
         self.db.update("incidents", iid, upd)
-        label = state.replace("_", " ")
         extra = f" ({reason.replace('_', ' ')})" if reason else ""
-        self.db.insert("incident_updates", {"incident_id": iid, "author_id": actor, "kind": "system", "body": f"State changed to {label}{extra}" + (f": {note}" if note else ""), "created": core.stamp()})
-        self.log(actor, "incident.state", inc["number"], label)
+        self.db.insert("incident_updates", {"incident_id": iid, "author_id": actor, "kind": "system", "body": f"State changed to {state}{extra}" + (f": {note}" if note else ""), "created": core.stamp()})
+        self.log(actor, "incident.state", inc["number"], state)
         return self.incident(iid)
 
     def _cascade_resolve(self, iid: int, actor: int, code: str, notes: str) -> None:
-        self.db.update("incidents", iid, {"state": "resolved", "resolved": core.stamp(), "resolution_code": code, "resolution_notes": notes, "hold_reason": ""})
+        self.db.update("incidents", iid, {"state": "solved", "stage": "resolved", "resolved": core.stamp(), "resolution_code": code, "resolution_notes": notes, "hold_reason": ""})
         self._stop(iid, "response")
         self._stop(iid, "resolution")
         self.db.insert("incident_updates", {"incident_id": iid, "author_id": actor, "kind": "system", "body": notes, "created": core.stamp()})
@@ -344,16 +358,16 @@ class IncidentMixin:
         """H9: close incidents that were resolved more than auto_close_days ago."""
         days = int(self.setting("auto_close_days", "3"))
         limit = core.stamp(core.now() - timedelta(days=days))
-        rows = self.db.rows("SELECT id, number FROM incidents WHERE state = 'resolved' AND resolved <> '' AND resolved < ?", [limit])
+        rows = self.db.rows("SELECT id, number FROM incidents WHERE state = 'solved' AND stage = 'resolved' AND resolved <> '' AND resolved < ?", [limit])
         for r in rows:
-            self.db.update("incidents", r["id"], {"state": "closed", "closed": core.stamp()})
+            self.db.update("incidents", r["id"], {"stage": "closed", "closed": core.stamp()})
             self.db.insert("incident_updates", {"incident_id": r["id"], "author_id": 1, "kind": "system", "body": f"Closed automatically after {days} days", "created": core.stamp()})
         return len(rows)
 
     def rate(self, actor: int, iid: int, score: int, comment: str = "") -> dict[str, Any]:
         inc = self.incident(iid)
         self.need(actor == inc["caller_id"], "Only the caller can rate this incident.", "H19")
-        self.need(inc["state"] in ("resolved", "closed"), "You can rate it after it is resolved.", "H19")
+        self.need(inc["state"] == "solved", "You can rate it after it is resolved.", "H19")
         self.need(inc["survey"] is None, "You already rated this incident.", "H19")
         self.need(1 <= score <= 5, "The score is 1 to 5.")
         self.db.insert("surveys", {"incident_id": iid, "user_id": actor, "score": score, "comment": comment.strip(), "created": core.stamp()})

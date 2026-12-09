@@ -55,7 +55,7 @@ def build_routes(hub: ServeDeskHub) -> dict[str, Route]:
         return hub.comment(me(q, b), _int(b.get("id")), b.get("body", ""), b.get("kind", "comment"))
 
     def state(q: dict, b: dict) -> Any:
-        return hub.set_state(me(q, b), _int(b.get("id")), b.get("state", ""), b.get("reason", ""), b.get("code", ""), b.get("notes", ""), b.get("note", ""))
+        return hub.set_state(me(q, b), _int(b.get("id")), b.get("state", ""), b.get("reason", ""), b.get("code", ""), b.get("notes", ""), b.get("note", ""), bool(b.get("cancel")))
 
     def read_article(q: dict, b: dict) -> Any:
         return hub.article(_int(q.get("id")), True)

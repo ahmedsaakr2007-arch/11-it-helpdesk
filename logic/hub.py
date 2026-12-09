@@ -39,7 +39,7 @@ class ServeDeskHub(IncidentMixin, ServiceMixin):
         return {
             "user": u,
             "open": self.incidents(state="active", caller=uid, limit=20),
-            "recent": [r for r in self.incidents(caller=uid, limit=30) if r["state"] in ("resolved", "closed")][:5],
+            "recent": [r for r in self.incidents(caller=uid, limit=30) if r["state"] == "solved"][:5],
             "requests": [r for r in self.requests(requester=uid)][:6],
             "popular": self.catalog()[:8],
             "kb": self.kb()[:6],
@@ -99,12 +99,12 @@ class ServeDeskHub(IncidentMixin, ServiceMixin):
                     "changes": self.db.value("SELECT COUNT(*) FROM changes WHERE state NOT IN ('closed','canceled')", [], 0), "problems": self.db.value("SELECT COUNT(*) FROM problems WHERE state NOT IN ('resolved','closed')", [], 0)},
             "by_priority": [{"priority": p, "name": core.PRIORITY_NAMES[p], "color": core.PRIORITY_COLORS[p], "n": n} for p, n in by_pri.items()],
             "trend": {"days": days, "opened": [opened.get(d, 0) for d in days], "resolved": [solved.get(d, 0) for d in days]},
-            "by_category": self.db.rows("SELECT c.parent AS name, COUNT(*) AS n FROM incidents i JOIN categories c ON c.id = i.category_id WHERE i.state IN ('new','in_progress','on_hold') GROUP BY c.parent ORDER BY n DESC"),
-            "by_group": self.db.rows("SELECT g.name, g.color, COUNT(*) AS n FROM incidents i JOIN groups g ON g.id = i.group_id WHERE i.state IN ('new','in_progress','on_hold') GROUP BY g.id ORDER BY n DESC"),
+            "by_category": self.db.rows("SELECT c.parent AS name, COUNT(*) AS n FROM incidents i JOIN categories c ON c.id = i.category_id WHERE i.state IN ('new','open','pending') GROUP BY c.parent ORDER BY n DESC"),
+            "by_group": self.db.rows("SELECT g.name, g.color, COUNT(*) AS n FROM incidents i JOIN groups g ON g.id = i.group_id WHERE i.state IN ('new','open','pending') GROUP BY g.id ORDER BY n DESC"),
             "hot": act[:8],
             "major": [i for i in act if i["major"]][:5],
             "top_assets": self.db.rows("SELECT a.id, a.tag, a.name, COUNT(*) AS n FROM incidents i JOIN assets a ON a.id = i.asset_id WHERE i.opened >= ? GROUP BY a.id ORDER BY n DESC LIMIT 5", [core.stamp(core.now() - timedelta(days=30))]),
-            "load": self.db.rows("SELECT u.id, u.name, COUNT(i.id) AS n FROM users u LEFT JOIN incidents i ON i.assignee_id = u.id AND i.state IN ('new','in_progress','on_hold') WHERE u.role IN ('agent','manager') AND u.active = 1 GROUP BY u.id ORDER BY n DESC LIMIT 8"),
+            "load": self.db.rows("SELECT u.id, u.name, COUNT(i.id) AS n FROM users u LEFT JOIN incidents i ON i.assignee_id = u.id AND i.state IN ('new','open','pending') WHERE u.role IN ('agent','manager') AND u.active = 1 GROUP BY u.id ORDER BY n DESC LIMIT 8"),
         }
 
     def reports(self) -> dict[str, Any]:
@@ -139,7 +139,7 @@ class ServeDeskHub(IncidentMixin, ServiceMixin):
         return self.db.rows("SELECT u.*, m.name AS manager, (SELECT COUNT(*) FROM incidents i WHERE i.caller_id = u.id) AS tickets FROM users u LEFT JOIN users m ON m.id = u.manager_id " + where + " ORDER BY u.name LIMIT 300", args)
 
     def groups(self) -> list[dict[str, Any]]:
-        rows = self.db.rows("SELECT g.*, (SELECT COUNT(*) FROM incidents i WHERE i.group_id = g.id AND i.state IN ('new','in_progress','on_hold')) AS open FROM groups g ORDER BY g.name")
+        rows = self.db.rows("SELECT g.*, (SELECT COUNT(*) FROM incidents i WHERE i.group_id = g.id AND i.state IN ('new','open','pending')) AS open FROM groups g ORDER BY g.name")
         for g in rows:
             g["members"] = self.group_members(g["id"])
         return rows
