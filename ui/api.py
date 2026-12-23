@@ -63,8 +63,15 @@ def build_routes(hub: ServeDeskHub) -> dict[str, Route]:
     def my_requests(q: dict, b: dict) -> Any:
         return hub.requests(requester=me(q, b))
 
+    def signin(q: dict, b: dict) -> Any:
+        """The demo account the listing hands out. Nothing changes here."""
+        hub.need(str(b.get("user", "")).strip().lower() == "demo" and str(b.get("pass", "")) == "demo1234",
+                 "Wrong username or password.")
+        return {"ok": True}
+
     routes: dict[str, Route] = {
         "/api/who": lambda q, b: hub.who(),
+        "/api/signin": signin,
         "/api/lookups": lambda q, b: hub.lookups(),
         "/api/search": lambda q, b: hub.search(q.get("q", "")),
         # portal (everyone)

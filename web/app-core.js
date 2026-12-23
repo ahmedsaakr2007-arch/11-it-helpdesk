@@ -78,10 +78,39 @@
   SD.catIcon = function (name) { return {Hardware: 'laptop', Access: 'key', Software: 'app', Services: 'headset'}[name] || 'box'; };
   SD.who = function () { return SD.get('who'); };
 
+  /* ------------------------------------------------------- demo sign-in */
+  SD.signin = function (root, onOk) {
+    var T = (SD.T || function (x) { return x; }), user = 'demo', pass = '', msg = h('div', {class: 'res', hidden: true});
+    function submit() {
+      K.api('signin', {user: user, pass: pass}).then(function () { onOk(); }).catch(function (e) {
+        msg.hidden = false;
+        msg.textContent = (e && e.message) || 'Wrong username or password.';
+      });
+    }
+    var userIn = h('input', {class: 'input', value: user, 'aria-label': 'Username', oninput: function (e) { user = e.target.value; }});
+    var passIn = h('input', {class: 'input', type: 'password', 'aria-label': 'Password', oninput: function (e) { pass = e.target.value; }, onkeydown: function (e) { if (e.key === 'Enter') submit(); }});
+    K.clear(root);
+    root.appendChild(h('div', {class: 'gate'}, h('div', {class: 'gate-in', style: {maxWidth: '420px'}},
+      h('div', {class: 'brand'}, h('span', {class: 'logo'}, K.icon('headset', 20)), 'ServeDesk'),
+      h('h1', {style: {fontSize: '28px'}}, T('Sign in')),
+      h('div', {class: 'stack'},
+        K.field(T('Username'), userIn),
+        K.field(T('Password'), passIn),
+        h('button', {class: 'btn primary', type: 'button', onclick: submit}, T('Sign in')),
+        msg),
+      h('p', {style: {margin: '14px 0 0', fontSize: '13px', color: 'var(--muted)'}}, 'Demo account: demo \u00b7 demo1234'),
+      h('div', {class: 'row', style: {marginTop: '14px'}}, h('a', {class: 'btn ghost', href: '#/gate'}, T('Back'))))));
+    if (window.I18N) I18N.apply();
+    passIn.focus();
+  };
+
   /* ------------------------------------------------------------ gate */
   SD.gate = function (root) {
     K.clear(root);
     function pick(mode) {
+      if ((mode === 'a' || mode === 'm') && sessionStorage.getItem('sd_auth') !== '1') {
+        return SD.signin(root, function () { sessionStorage.setItem('sd_auth', '1'); pick(mode); });
+      }
       SD.who().then(function (w) {
         var u = mode === 'p' ? w.users[0] : mode === 'm' ? (w.agents.filter(function (a) { return a.role === 'manager'; })[0] || w.agents[0]) : (w.agents.filter(function (a) { return a.role === 'agent'; })[0] || w.agents[0]);
         localStorage.setItem('sd_u', u.id); localStorage.setItem('sd_mode', mode); SD.go(mode === 'p' ? 'p/home' : mode === 'm' ? 'a/dashboard' : 'a/workspace');
@@ -96,7 +125,8 @@
         h('button', {class: 'face f1', type: 'button', onclick: function () { pick('p'); }}, K.icon('book2', 30), h('h2', null, 'I need help'), h('p', null, 'Report a problem, order equipment, find answers and follow your tickets.'), h('span', {class: 'go'}, 'Open the service portal', K.icon('chevr', 16))),
         h('button', {class: 'face f2', type: 'button', onclick: function () { pick('a'); }}, K.icon('wrench', 30), h('h2', null, 'I am an IT agent'), h('p', null, 'Open your workspace: queue, incidents, problems, changes, assets.'), h('span', {class: 'go'}, 'Open the agent console', K.icon('chevr', 16))),
         h('button', {class: 'face f3', type: 'button', onclick: function () { pick('m'); }}, K.icon('chart', 30), h('h2', null, 'IT manager'), h('p', null, 'Dashboard, SLA performance, approvals, reports and settings.'), h('span', {class: 'go'}, 'Open the manager view', K.icon('chevr', 16)))),
-      h('div', {class: 'tools'}, K.langPicker(), K.themeButton()))));
+      h('div', {class: 'tools'}, K.langPicker(), K.themeButton()),
+      h('p', {class: 'demo-line', style: {margin: '14px 0 0', fontSize: '13px', color: 'var(--muted)'}}, 'Demo account: demo \u00b7 demo1234'))));
     if (window.I18N) I18N.apply();
   };
 
