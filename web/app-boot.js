@@ -1,6 +1,17 @@
 /* ServeDesk web app, last part: the router for the gate, the employee portal and the IT console. */
 (function () {
   'use strict';
+  function foot(mount) {
+    var f = document.createElement('footer');
+    f.className = 'appfoot no-print';
+    var a = document.createElement('a');
+    a.href = '/';
+    a.textContent = 'ServeDesk';
+    f.appendChild(a);
+    f.appendChild(document.createTextNode(' \u00B7 ' + new Date().getFullYear()));
+    mount.appendChild(f);
+  }
+
   var SD = window.SD, shellMode = '';
   function root() { return document.getElementById('root'); }
   function parts() { return (location.hash || '').replace(/^#\/?/, '').split('/'); }
@@ -16,6 +27,7 @@
     var table = mode === 'a' ? SD.A : SD.P, name = p[1] || (mode === 'a' ? 'workspace' : 'home');
     var fn = table[name] || table[mode === 'a' ? 'workspace' : 'home'];
     try { fn(mount); } catch (e) { K.fail(e); }
+    foot(mount);
     var cur = table[name] ? name : (mode === 'a' ? 'workspace' : 'home');
     if (mode === 'a') SD.markA(cur); else SD.markP(cur);
     window.scrollTo(0, 0);
