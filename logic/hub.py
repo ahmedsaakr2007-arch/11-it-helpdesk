@@ -55,13 +55,14 @@ class ServeDeskHub(IncidentMixin, ServiceMixin):
 
     # ------------------------------------------------------------ agent workspace
     def workspace(self, uid: int) -> dict[str, Any]:
-        mine = self.incidents(state="active", assignee=uid, limit=100)
+        mine = self.incidents(state="active", assignee=uid, limit=1000)
         groups = [r["group_id"] for r in self.db.rows("SELECT group_id FROM group_members WHERE user_id = ?", [uid])]
-        queue = [i for i in self.incidents(state="active", limit=400) if i["assignee_id"] is None and i["group_id"] in groups]
+        queue = [i for i in self.incidents(state="active", limit=1000) if i["assignee_id"] is None and i["group_id"] in groups]
+        breaching = [i for i in mine if i["sla"] in ("breached", "warn")]
         return {
-            "mine": mine, "queue": queue[:40],
+            "mine": mine, "mine_total": len(mine), "queue": queue[:40], "queue_total": len(queue),
             "approvals": len(self.my_approvals(uid)),
-            "breaching": [i for i in mine if i["sla"] in ("breached", "warn")][:10],
+            "breaching": breaching[:10], "breaching_total": len(breaching),
             "changes": [c for c in self.changes(state="open") if c["assignee_id"] == uid][:8],
             "on_call": self.db.rows("SELECT g.name AS group_name, o.starts, o.ends FROM on_call o JOIN groups g ON g.id = o.group_id WHERE o.user_id = ? AND o.ends >= ? ORDER BY o.starts LIMIT 4", [uid, core.stamp()]),
             "unread": self.db.value("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND read = 0", [uid], 0),
@@ -104,7 +105,7 @@ class ServeDeskHub(IncidentMixin, ServiceMixin):
             "hot": act[:8],
             "major": [i for i in act if i["major"]][:5],
             "top_assets": self.db.rows("SELECT a.id, a.tag, a.name, COUNT(*) AS n FROM incidents i JOIN assets a ON a.id = i.asset_id WHERE i.opened >= ? GROUP BY a.id ORDER BY n DESC LIMIT 5", [core.stamp(core.now() - timedelta(days=30))]),
-            "load": self.db.rows("SELECT u.id, u.name, COUNT(i.id) AS n FROM users u LEFT JOIN incidents i ON i.assignee_id = u.id AND i.state IN ('new','open','pending') WHERE u.role IN ('agent','manager') AND u.active = 1 GROUP BY u.id ORDER BY n DESC LIMIT 8"),
+            "load": self.db.rows("SELECT u.id, u.name, COUNT(i.id) AS n FROM users u LEFT JOIN incidents i ON i.assignee_id = u.id AND i.state IN ('new','open','pending') WHERE u.role IN ('agent','manager') AND u.active = 1 GROUP BY u.id ORDER BY n DESC"),
         }
 
     def reports(self) -> dict[str, Any]:
