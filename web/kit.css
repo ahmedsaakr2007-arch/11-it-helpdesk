@@ -131,7 +131,7 @@ tr.click:hover td { background: var(--head); }
 
 /* chips + tabs inside pages */
 .chips { display: flex; gap: 8px; flex-wrap: wrap; }
-.chip { border: 1px solid var(--line); background: var(--card); padding: 7px 14px; border-radius: 999px; cursor: pointer; font-weight: 600; color: var(--ink); }
+.chip { border: 1px solid var(--line); background: var(--card); min-height: 44px; display: inline-flex; align-items: center; padding: 10px 16px; border-radius: 999px; cursor: pointer; font-weight: 600; color: var(--ink); }
 .chip.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 .slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 8px; }
 .slot { border: 1px solid var(--line); background: var(--card); border-radius: 12px; padding: 9px 0; cursor: pointer; font-weight: 650; color: var(--ink); }
