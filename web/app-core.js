@@ -42,10 +42,11 @@
   SD.ago = function (s) {
     var m = Math.round((Date.now() - dd(s).getTime()) / 60000);
     if (isNaN(m)) return '';
+    function agoText(n, u) { return SD.T('{n}' + u + ' ago').replace('{n}', n); }
     if (m < 1) return SD.T('just now');
-    if (m < 60) return m + SD.T('m ago');
-    if (m < 1440) return Math.round(m / 60) + SD.T('h ago');
-    return Math.round(m / 1440) + SD.T('d ago');
+    if (m < 60) return agoText(m, 'm');
+    if (m < 1440) return agoText(Math.round(m / 60), 'h');
+    return agoText(Math.round(m / 1440), 'd');
   };
   SD.n = function (v, d) { return K.num(v === null || v === undefined ? 0 : v, {maximumFractionDigits: d === undefined ? 0 : d}); };
   SD.title = function (t, sub, right) { return h('div', {class: 'page-title'}, h('div', null, h('h1', null, t), sub ? h('p', null, sub) : null), right || null); };
