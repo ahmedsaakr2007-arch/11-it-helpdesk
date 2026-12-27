@@ -98,6 +98,7 @@
         K.field(T('Password'), passIn),
         h('button', {class: 'btn primary', type: 'button', onclick: submit}, T('Sign in')),
         msg),
+      h('p', {class: 'demo-line', style: {margin: '14px 0 0', fontSize: '14px', color: 'var(--muted)'}}, 'Demo login: demo \u00b7 demo1234'),
       h('div', {class: 'row', style: {marginTop: '14px'}}, h('a', {class: 'btn ghost', href: '#/gate'}, T('Back'))))));
     if (window.I18N) I18N.apply();
     passIn.focus();
@@ -124,8 +125,7 @@
         h('button', {class: 'face f1', type: 'button', onclick: function () { pick('p'); }}, K.icon('book2', 30), h('h2', null, 'I need help'), h('p', null, 'Report a problem, order equipment, find answers and follow your tickets.'), h('span', {class: 'go'}, 'Open the service portal', K.icon('chevr', 16))),
         h('button', {class: 'face f2', type: 'button', onclick: function () { pick('a'); }}, K.icon('wrench', 30), h('h2', null, 'I am an IT agent'), h('p', null, 'Open your workspace: queue, incidents, problems, changes, assets.'), h('span', {class: 'go'}, 'Open the agent console', K.icon('chevr', 16))),
         h('button', {class: 'face f3', type: 'button', onclick: function () { pick('m'); }}, K.icon('chart', 30), h('h2', null, 'IT manager'), h('p', null, 'Dashboard, SLA performance, approvals, reports and settings.'), h('span', {class: 'go'}, 'Open the manager view', K.icon('chevr', 16)))),
-      h('div', {class: 'tools'}, K.langPicker(), K.themeButton()),
-      h('p', {class: 'demo-line', style: {margin: '14px 0 0', fontSize: '14px', color: 'var(--muted)'}}, 'Demo login: demo \u00b7 demo1234'))));
+      h('div', {class: 'tools'}, K.langPicker(), K.themeButton()))));
     if (window.I18N) I18N.apply();
   };
 
