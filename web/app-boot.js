@@ -40,6 +40,24 @@
   }
   window.addEventListener('hashchange', route);
   K.refresh = route;
+
+  /* SLA clocks are recomputed on every request, so a screen left open would otherwise keep
+     showing the elapsed and the badge from its last fetch. Re-fetch the screen the tab is
+     showing while it is visible, when the tab comes back, and when the window takes focus.
+     Skipped while a dialog is open or a field has focus, and the scroll position is kept. */
+  function softRefresh() {
+    if (document.visibilityState !== 'visible') return;
+    if (!/^#\/[ap]\//.test(location.hash || '')) return;
+    if (document.querySelector('.backdrop')) return;
+    var a = document.activeElement;
+    if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
+    var y = window.scrollY;
+    route();
+    window.scrollTo(0, y);
+  }
+  window.addEventListener('focus', softRefresh);
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') softRefresh(); });
+  setInterval(softRefresh, 60000);
   function start() { route(); if (window.I18N) I18N.apply(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();

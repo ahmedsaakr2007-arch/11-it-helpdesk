@@ -172,7 +172,8 @@
   K.pct = function (a, b) { return b ? Math.round(a / b * 100) : 0; };
 
   /* ------------------------------------------------------------- avatars */
-  var AV = ['#6366f1', '#ec4899', '#0ea5e9', '#14b8a6', '#f59e0b', '#8b5cf6', '#ef4444', '#22c55e'];
+  /* Avatar fills are dark enough that the white initials on them clear 4.5:1 (5.0-7.9:1). */
+  var AV = ['#4338CA', '#BE185D', '#0369A1', '#0F766E', '#B45309', '#6D28D9', '#B91C1C', '#15803D'];
   K.avatar = function (name, size) {
     var s = size || 36, n = String(name || '?').replace(/^(Dr\.?|Mr\.?|Mrs\.?|Ms\.?)\s+/i, '');
     var shown = (window.I18N && I18N.t) ? I18N.t(n) : n, parts = shown.trim().split(/\s+/), ini = (parts[0][0] || '?') + (parts[1] ? parts[1][0] : '');
