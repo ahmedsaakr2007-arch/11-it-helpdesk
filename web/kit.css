@@ -78,7 +78,7 @@ select.lang { width: auto; min-height: 44px; padding: 11px 12px; border-radius: 
 .tbl-tools input { border: 0; background: var(--head); border-radius: 999px; padding: 8px 14px; max-width: 280px; }
 .tbl-scroll { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; }
-th { text-align: start; font-size: 14px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 650; padding: 10px 12px; border-bottom: 1px solid var(--line); cursor: pointer; white-space: nowrap; user-select: none; }
+th { text-align: start; font-size: 14px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 650; padding: 8px 10px; border-bottom: 1px solid var(--line); cursor: pointer; white-space: nowrap; user-select: none; }
 td { padding: 11px 12px; border-bottom: 1px solid var(--line); color: var(--ink); vertical-align: middle; }
 tbody tr:last-child td { border-bottom: 0; }
 tr.click { cursor: pointer; }
