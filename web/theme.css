@@ -319,3 +319,6 @@ html[dir=rtl] .ribbon .rb > * { transform: none; }
 .appfoot a:hover { text-decoration: underline; }
 /* A <small> is 0.8em by default, which put every badge and KPI label back under the 14px floor. */
 small { font-size: 14px; }
+/* The last two under the floor: the initials inside the avatar circle, and the footer wordmark link. */
+.avatar { font-size: 14px; }
+.appfoot a { display: inline-flex; align-items: center; min-height: 44px; }
