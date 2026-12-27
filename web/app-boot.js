@@ -53,7 +53,8 @@
     if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
     var y = window.scrollY;
     route();
-    window.scrollTo(0, y);
+    /* the screen renders its content from a fetch, so put the reader back once it is there */
+    [0, 120, 400].forEach(function (d) { setTimeout(function () { window.scrollTo(0, y); }, d); });
   }
   window.addEventListener('focus', softRefresh);
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') softRefresh(); });
