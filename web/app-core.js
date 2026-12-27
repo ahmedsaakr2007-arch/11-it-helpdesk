@@ -48,7 +48,7 @@
     return Math.round(m / 1440) + SD.T('d ago');
   };
   SD.n = function (v, d) { return K.num(v === null || v === undefined ? 0 : v, {maximumFractionDigits: d === undefined ? 0 : d}); };
-  SD.title = function (t, sub, right) { return h('div', {class: 'page-title'}, h('div', null, h('h2', null, t), sub ? h('p', null, sub) : null), right || null); };
+  SD.title = function (t, sub, right) { return h('div', {class: 'page-title'}, h('div', null, h('h1', null, t), sub ? h('p', null, sub) : null), right || null); };
   SD.kpi = function (label, value, note, color, cls) { return h('div', {class: 'kpi', style: {'--kc': color || 'var(--accent)'}}, h('small', null, label), h('b', null, value), note ? h('em', {class: cls || ''}, note) : null); };
   SD.empty = function (icon, title, text) { return h('div', {style: {textAlign: 'center', padding: '30px 16px'}}, h('div', {style: {color: 'var(--muted)'}}, K.icon(icon, 40)), h('h3', null, title), h('p', {class: 'muted'}, text || '')); };
   SD.PN = {1: 'Critical', 2: 'High', 3: 'Moderate', 4: 'Low', 5: 'Planning'};
@@ -98,7 +98,6 @@
         K.field(T('Password'), passIn),
         h('button', {class: 'btn primary', type: 'button', onclick: submit}, T('Sign in')),
         msg),
-      h('p', {style: {margin: '14px 0 0', fontSize: '13px', color: 'var(--muted)'}}, 'Demo account: demo \u00b7 demo1234'),
       h('div', {class: 'row', style: {marginTop: '14px'}}, h('a', {class: 'btn ghost', href: '#/gate'}, T('Back'))))));
     if (window.I18N) I18N.apply();
     passIn.focus();
@@ -126,7 +125,7 @@
         h('button', {class: 'face f2', type: 'button', onclick: function () { pick('a'); }}, K.icon('wrench', 30), h('h2', null, 'I am an IT agent'), h('p', null, 'Open your workspace: queue, incidents, problems, changes, assets.'), h('span', {class: 'go'}, 'Open the agent console', K.icon('chevr', 16))),
         h('button', {class: 'face f3', type: 'button', onclick: function () { pick('m'); }}, K.icon('chart', 30), h('h2', null, 'IT manager'), h('p', null, 'Dashboard, SLA performance, approvals, reports and settings.'), h('span', {class: 'go'}, 'Open the manager view', K.icon('chevr', 16)))),
       h('div', {class: 'tools'}, K.langPicker(), K.themeButton()),
-      h('p', {class: 'demo-line', style: {margin: '14px 0 0', fontSize: '13px', color: 'var(--muted)'}}, 'Demo account: demo \u00b7 demo1234'))));
+      h('p', {class: 'demo-line', style: {margin: '14px 0 0', fontSize: '14px', color: 'var(--muted)'}}, 'Demo login: demo \u00b7 demo1234'))));
     if (window.I18N) I18N.apply();
   };
 
